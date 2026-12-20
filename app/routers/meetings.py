@@ -18,6 +18,9 @@ from app.services.ai_service import extract_meeting_intelligence, AIExtractionEr
 router = APIRouter(prefix="/meetings", tags=["meetings"])
 
 
+def _sanitize_transcript(transcript: str) -> str:
+    return transcript.replace("\x00", "")
+
 def _to_list_item(m: Meeting) -> MeetingListItem:
     return MeetingListItem(
         id=m.id,
@@ -132,11 +135,15 @@ def create_meeting(
     workspace: Workspace = Depends(get_current_workspace),
     db: Session = Depends(get_db),
 ):
+    transcript = _sanitize_transcript(payload.transcript)
+    if not transcript.strip():
+        raise HTTPException(status_code=400, detail="Transcript must contain text.")
+
     meeting = Meeting(
         workspace_id=workspace.id,
         title=payload.title.strip(),
         meeting_date=payload.meeting_date,
-        transcript=payload.transcript,
+                transcript=transcript,
         processing_status=ProcessingStatus.pending,
     )
     db.add(meeting)
@@ -195,6 +202,7 @@ async def create_meeting_from_file(
         except UnicodeDecodeError:
             raise HTTPException(status_code=400, detail="Could not read file as UTF-8 text.")
 
+    transcript = _sanitize_transcript(transcript)
     if not transcript.strip():
         raise HTTPException(status_code=400, detail="The uploaded transcript file is empty.")
 
